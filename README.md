@@ -1,36 +1,32 @@
-# ohlcv-resampler
+# OHLCV Resampler
 
-Aggregate timestamped OHLCV observations to session-anchored intraday candles.
+Intraday aggregation often goes wrong at the edges of a trading session. A candle aligned to midnight can disagree with one aligned to a 9:15 open, and the last period may be shorter than five minutes. This resampler anchors its buckets at the supplied session opening and clips the final bucket at the close.
 
-## Quick start
-
-Python 3.10+; no third-party dependencies.
-
-```bash
+```sh
 python tool.py example.json
+```
+
+The included synthetic session opens at 09:15 IST and closes at 09:23 IST. Five-minute aggregation produces:
+
+| Interval (UTC) | Open | High | Low | Close | Volume | Input observations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 03:45–03:50 | 100 | 105 | 99 | 104 | 30 | 2 |
+| 03:50–03:53 | 104 | 105 | 103 | 103 | 7 | 1 |
+
+No bars are invented to cover missing timestamps.
+
+## Session and bar inputs
+
+Choose a positive integer `minutes`, then provide the symbol with its explicit timezone-aware session start/end. Sessions for the same symbol cannot overlap and follow [start, end). Each input bar contains symbol, timezone-aware opening timestamp, positive open/high/low/close and nonnegative volume. The code sorts observations, rejects duplicate symbol/timestamp pairs and invalid OHLC relationships, and includes out-of-session timestamps in a separate result field instead of aggregating them.
+
+Only supply source bars that fit within the destination buckets. A bar starting in one bucket but ending in the next cannot be split correctly from a single OHLCV observation. The tool does not infer exchange holidays, repair gaps, or adjust for corporate actions.
+
+Use Python 3.10 or newer, with no dependencies. Import `analyze(payload)` for library use; command output is JSON (Decimal numbers are strings, times UTC). Input errors return 2; a completed aggregation returns 0 even if out-of-session evidence exists.
+
+## Tests
+
+```sh
 python -m unittest discover -v
 ```
 
-This repository includes a complete synthetic input fixture, so neither a broker
-account nor market data access is needed. Decimal results are JSON strings to
-retain their precision; counts and flags are ordinary JSON numbers/booleans.
-The command exits 2 on malformed input. Import `analyze(payload)` to use it in
-your own scripts.
-
-## Input and interpretation
-
-Pass positive integer `minutes`; each session has a symbol and explicit timezone-aware start/end. Sessions must be nonoverlapping and use half-open intervals [start, end). Bar rows have symbol, timestamp (assumed opening timestamp), valid positive OHLC values and nonnegative volume. Input rows are sorted; repeated symbol/timestamp is rejected. Buckets are anchored to the **session opening**, not midnight. Final bucket end is clipped to session close. UTC output. Out-of-session bars are returned as findings and excluded.
-
-This does not fetch an exchange calendar, fill missing candles, assume complete source coverage, or apply corporate-action adjustments. Input observations must fit the target interval, e.g. 1-minute bars into a 5-minute bucket; ensure the bar durations do not straddle session or bucket boundaries.
-
-## Example output highlights
-
-Two buckets; first O=100 H=105 L=99 C=104 V=30; final bucket is shortened to session close.
-
-All data is synthetic. This is an engineering/diagnostic utility rather than
-a trading recommendation, execution system, or a promise of results. Check
-your source data, timestamps, units, and fee assumptions before relying on it.
-
-## License
-
-MIT.
+[MIT license](LICENSE).
